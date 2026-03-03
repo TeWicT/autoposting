@@ -1,0 +1,18 @@
+[telegram]
+# Токен бота Telegram, получите у @BotFather
+bot_token = "YOUR_TELEGRAM_BOT_TOKEN"
+
+# ID канала для постинга, формат @channelusername или числовой ID
+channel_id = "@your_channel"
+
+[ai]
+# Провайдер ИИ: сейчас поддерживаем yandexgpt
+provider = "yandexgpt"
+
+# API-ключ Yandex Cloud (формата yc.***), используем в заголовке Authorization: Api-Key
+api_key = "YOUR_YANDEX_API_KEY"
+
+# ID каталога (folder_id) из консоли Yandex Cloud
+folder_id = "YOUR_FOLDER_ID"
+
+
