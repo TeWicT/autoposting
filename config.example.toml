@@ -6,13 +6,16 @@ bot_token = "YOUR_TELEGRAM_BOT_TOKEN"
 channel_id = "@your_channel"
 
 [ai]
-# Провайдер ИИ: сейчас поддерживаем yandexgpt
-provider = "yandexgpt"
+# Провайдер ИИ. Для локального Ollama используем provider = "ollama"
+provider = "ollama"
 
-# API-ключ Yandex Cloud (формата yc.***), используем в заголовке Authorization: Api-Key
-api_key = "YOUR_YANDEX_API_KEY"
+# Базовый URL Ollama (по умолчанию локальный сервер)
+base_url = "http://localhost:11434"
 
-# ID каталога (folder_id) из консоли Yandex Cloud
-folder_id = "YOUR_FOLDER_ID"
-
+# Имя модели в Ollama. Рекомендуемый вариант для экономических новостей:
+# - deepseek-r1:8b  (глубокое рассуждение, хорош для аналитики)
+# Альтернативы:
+# - qwen2.5:7b      (сильный русский, если модель доступна в Ollama)
+# - llama3.2:3b     (быстро и экономно, если важна скорость)
+model = "deepseek-r1:8b"
 

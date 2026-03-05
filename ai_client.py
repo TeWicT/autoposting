@@ -8,23 +8,16 @@ import requests
 logger = logging.getLogger(__name__)
 
 
-class YandexGPTClient:
+class OllamaClient:
     """
-    Минимальный клиент для YandexGPT через Yandex Cloud Foundation Models.
+    Клиент для локального Ollama (DeepSeek / Qwen / Llama и др.).
 
-    Документация:
-    https://cloud.yandex.ru/docs/foundation-models/
+    Общается с HTTP API Ollama (по умолчанию http://localhost:11434/api/chat).
     """
 
-    def __init__(self, api_key: str, folder_id: str, model: str = "yandexgpt-lite"):
-        self.api_key = api_key
-        self.folder_id = folder_id
-        # Модель можно будет вынести в конфиг при необходимости
+    def __init__(self, base_url: str = "http://localhost:11434", model: str = "deepseek-r1:8b"):
+        self.base_url = base_url.rstrip("/")
         self.model = model
-        # Endpoint для текстовой генерации
-        self.endpoint = (
-            "https://llm.api.cloud.yandex.net/foundationModels/v1/completion"
-        )
 
     def _build_prompt(
         self,
@@ -63,6 +56,7 @@ class YandexGPTClient:
 - Разрешено перефразировать фразы, объединять несколько предложений в одно, делать текст более плавным и читабельным.
 - Используй СТРОГО 2 абзаца по 2–4 предложения.
 - Не добавляй эмодзи в основной текст (они будут только в футере).
+— Не показывай ход рассуждений, не объясняй, как ты думал. Дай сразу финальный вариант поста.
 
 Структура результата:
 1) Первая строка — ЗАГОЛОВОК, который должен быть ОБЯЗАТЕЛЬНО выделен жирным с помощью Markdown:
@@ -97,67 +91,57 @@ class YandexGPTClient:
         temperature: float = 0.7,
         max_tokens: int = 800,
     ) -> str:
-        """Вызывает YandexGPT и возвращает оформленный текст поста."""
+        """Вызывает модель Ollama и возвращает оформленный текст поста."""
         prompt = self._build_prompt(title=title, body=body, examples=examples)
 
-        headers = {
-            "Authorization": f"Api-Key {self.api_key}",
-            "Content-Type": "application/json",
-            "x-folder-id": self.folder_id,
-        }
-
-        # Согласно документации Yandex Cloud, указываем версию модели /latest
-        model_uri = f"gpt://{self.folder_id}/{self.model}/latest"
-
+        url = f"{self.base_url}/api/chat"
         payload = {
-            "modelUri": model_uri,
-            "completionOptions": {
-                "stream": False,
-                "temperature": temperature,
-                "maxTokens": max_tokens,
-            },
+            "model": self.model,
             "messages": [
                 {
                     "role": "user",
-                    "text": prompt,
+                    "content": prompt,
                 }
             ],
+            "stream": False,
+            # Некоторые модели Ollama понимают temperature/max_tokens через опции
+            "options": {
+                "temperature": temperature,
+                # -1 означает "без ограничения по длине", чтобы модель дописывала пост до конца
+                "num_predict": -1,
+            },
         }
 
-        response = requests.post(self.endpoint, json=payload, headers=headers, timeout=60)
+        try:
+            response = requests.post(url, json=payload, timeout=120)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Ollama request error: %s", exc)
+            raise
 
-        # Если Яндекс вернул 4xx/5xx — логируем тело ответа, чтобы было понятно, что не так
         if not response.ok:
-            logger.error(
-                "YandexGPT error %s: %s", response.status_code, response.text
-            )
+            logger.error("Ollama error %s: %s", response.status_code, response.text)
             response.raise_for_status()
 
         data = response.json()
-
         try:
-            text = data["result"]["alternatives"][0]["message"]["text"]
-        except (KeyError, IndexError) as exc:
-            logger.error("Unexpected YandexGPT response format: %s", data)
-            raise RuntimeError("Не удалось разобрать ответ YandexGPT") from exc
+            message = data.get("message") or {}
+            content = message.get("content", "")
+            return str(content).strip()
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Unexpected Ollama response format: %s", data)
+            raise RuntimeError("Не удалось разобрать ответ Ollama") from exc
 
-        return text.strip()
 
-
-def build_ai_client(config: dict) -> YandexGPTClient:
-    """Фабрика клиента на основе секции [ai] в config.toml."""
+def build_ai_client(config: dict) -> OllamaClient:
+    """Фабрика клиента на основе секции [ai] в config.toml для Ollama."""
     ai_cfg = config.get("ai", {})
-    provider = ai_cfg.get("provider", "yandexgpt")
-    if provider != "yandexgpt":
-        raise ValueError(f"Сейчас поддерживается только provider = 'yandexgpt', а не '{provider}'")
+    provider = ai_cfg.get("provider", "ollama")
+    if provider != "ollama":
+        raise ValueError(f"Сейчас поддерживается только provider = 'ollama', а не '{provider}'")
 
-    api_key = ai_cfg.get("api_key")
-    folder_id = ai_cfg.get("folder_id")
+    base_url = ai_cfg.get("base_url", "http://localhost:11434")
+    model = ai_cfg.get("model", "deepseek-r1:8b")
 
-    if not api_key or not folder_id:
-        raise RuntimeError(
-            "В секции [ai] config.toml нужно указать api_key и folder_id для YandexGPT"
-        )
+    return OllamaClient(base_url=base_url, model=model)
 
-    return YandexGPTClient(api_key=api_key, folder_id=folder_id)
 
